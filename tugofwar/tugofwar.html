@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tug of War Online</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #111827;
+            color: white;
+            overflow: hidden;
+        }
+
+        .gradient-bg {
+            background: linear-gradient(-45deg, #3b82f6, #ef4444, #f59e0b, #8b5cf6);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .card {
+            background-color: rgba(31, 41, 55, 0.6);
+            backdrop-filter: blur(15px);
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .btn {
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+            text-transform: uppercase;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.5);
+        }
+        
+        .btn:disabled { cursor: not-allowed; opacity: 0.5; }
+
+        .screen {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            transition: opacity 0.5s ease-in-out, transform 0.5s ease-in-out;
+            opacity: 0;
+            transform: scale(1.05);
+            pointer-events: none;
+        }
+
+        .screen.active {
+            opacity: 1;
+            transform: scale(1);
+            pointer-events: auto;
+        }
+
+        .token-animation {
+            transition: left 0.5s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+        }
+
+        .pulse { animation: pulse-animation 2s infinite; }
+
+        @keyframes pulse-animation {
+            0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+        
+        .pattern-tile {
+            transition: background-color 0.1s ease-in-out, transform 0.1s ease-in-out;
+        }
+        .pattern-tile.lit {
+            background-color: #f59e0b !important;
+            transform: scale(1.05);
+        }
+        .pattern-tile:active {
+            transform: scale(0.95);
+        }
+        
+        #reactionTarget {
+            position: absolute;
+            width: 80px;
+            height: 80px;
+            background: #ef4444;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.1s ease;
+            box-shadow: 0 0 20px #ef4444;
+        }
+        #reactionTarget:hover {
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body class="gradient-bg flex items-center justify-center min-h-screen p-4">
+
+    <div id="app" class="w-full max-w-6xl mx-auto relative h-[80vh] min-h-[600px]">
+
+        <!-- Name Modal -->
+        <div id="nameModal" class="absolute inset-0 flex items-center justify-center z-50">
+            <div class="card p-8 text-center w-full max-w-sm">
+                <h2 class="text-3xl font-bold mb-4">Enter Your Name</h2>
+                <input type="text" id="playerNameInput" placeholder="Your Name" class="bg-gray-700 text-white placeholder-gray-400 rounded-full py-3 px-6 text-center focus:outline-none focus:ring-2 focus:ring-amber-500 w-full mb-4 text-lg">
+                <button id="submitNameBtn" class="btn bg-amber-500 hover:bg-amber-600 text-white py-3 px-8 rounded-full">Enter</button>
+            </div>
+        </div>
+
+        <!-- Home Screen -->
+        <div id="homeScreen" class="screen flex flex-col items-center justify-center text-center p-4">
+            <h1 class="text-6xl md:text-8xl font-black mb-4 uppercase tracking-tighter">Tug of War</h1>
+            <p class="text-xl mb-8 text-gray-300">The ultimate test of speed and teamwork.</p>
+            <div class="flex flex-col md:flex-row justify-center items-center gap-4">
+                <button id="createRoomBtn" class="btn bg-blue-600 hover:bg-blue-700 text-white py-3 px-8 rounded-full text-lg" disabled>Create Room</button>
+                <div class="flex items-center gap-2">
+                    <input type="text" id="joinRoomInput" placeholder="Room Code" class="bg-gray-700 text-white placeholder-gray-400 rounded-full py-3 px-6 text-center focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    <button id="joinRoomBtn" class="btn bg-green-600 hover:bg-green-700 text-white py-3 px-8 rounded-full text-lg" disabled>Join</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lobby Screen -->
+        <div id="lobbyScreen" class="screen flex flex-col items-center justify-center p-4">
+            <div class="text-center mb-6">
+                <p class="text-lg text-gray-400">Room Code:</p>
+                <h1 id="roomIdDisplay" class="text-5xl font-bold text-amber-400 cursor-pointer" title="Click to copy"></h1>
+                <p id="lobbyStatus" class="text-xl mt-4 font-semibold"></p>
+                <div id="timerDisplay" class="text-6xl font-bold mt-2 hidden">10</div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
+                <div class="card p-6"><h2 class="text-3xl font-bold text-center mb-4 text-blue-400">Team A</h2><div id="teamA" class="space-y-3"></div></div>
+                <div class="card p-6"><h2 class="text-3xl font-bold text-center mb-4">Waiting</h2><div id="unassignedPlayers" class="space-y-3"></div></div>
+                <div class="card p-6"><h2 class="text-3xl font-bold text-center mb-4 text-red-400">Team B</h2><div id="teamB" class="space-y-3"></div></div>
+            </div>
+            <div class="text-center mt-6"><button id="startGameBtn" class="btn bg-amber-500 hover:bg-amber-600 text-black py-3 px-12 rounded-full text-xl hidden">Start Game</button></div>
+        </div>
+
+        <!-- Final Teams Screen -->
+        <div id="finalTeamsScreen" class="screen flex flex-col items-center justify-center text-center p-4">
+            <h1 class="text-5xl font-bold mb-8">Teams Are Set!</h1>
+            <div class="flex flex-col md:flex-row justify-center gap-8 w-full max-w-4xl">
+                 <div class="card p-8 flex-1"><h2 class="text-4xl font-bold text-blue-400 mb-4">Team A</h2><div id="finalTeamA" class="space-y-3 text-xl"></div></div>
+                 <div class="card p-8 flex-1"><h2 class="text-4xl font-bold text-red-400 mb-4">Team B</h2><div id="finalTeamB" class="space-y-3 text-xl"></div></div>
+            </div>
+            <p id="finalTeamsStatus" class="mt-8 text-2xl animate-pulse">Game starting soon...</p>
+        </div>
+
+        <!-- Game Screen -->
+        <div id="gameScreen" class="screen flex flex-col items-center justify-center p-4">
+            <div class="w-full max-w-4xl mx-auto mb-8">
+                <div class="flex justify-between items-center text-2xl font-bold mb-2">
+                    <span class="text-blue-400">TEAM A</span>
+                    <span id="gameTimer" class="text-3xl font-bold text-amber-400">0:00</span>
+                    <span class="text-red-400">TEAM B</span>
+                </div>
+                <div class="w-full h-8 bg-gray-900/50 rounded-full overflow-hidden relative card">
+                    <div id="token" class="w-10 h-10 bg-amber-400 rounded-full absolute top-1/2 -translate-y-1/2 shadow-lg token-animation" style="left: 50%; transform: translate(-50%, -50%);"></div>
+                </div>
+            </div>
+            <div id="challengeStatus" class="text-center mb-4 h-16">
+                <h1 id="challengeTitle" class="text-4xl font-bold">Get Ready!</h1>
+                <p id="challengeDescription" class="text-xl mt-2">The first challenge is about to begin...</p>
+            </div>
+            <div id="miniGameArea" class="card p-8 w-full max-w-2xl mx-auto text-center h-80 flex items-center justify-center">
+                <!-- Click Battle -->
+                <div id="clickBattleChallenge" class="hidden w-full">
+                    <button id="clickBattleBtn" class="btn bg-green-500 hover:bg-green-600 text-white font-bold py-6 px-12 rounded-full text-3xl transform active:scale-95">Click!</button>
+                    <p class="mt-6 text-2xl">Your Clicks: <span id="clickCount" class="font-bold">0</span></p>
+                </div>
+                <!-- Speed Typing -->
+                <div id="speedTypingChallenge" class="hidden w-full">
+                    <p id="wordToType" class="text-5xl font-bold tracking-widest bg-gray-900/50 py-4 rounded-lg mb-6"></p>
+                    <input type="text" id="typingInput" class="w-full bg-gray-700 text-white placeholder-gray-400 rounded-full py-3 px-6 text-center text-2xl focus:outline-none focus:ring-2 focus:ring-amber-500" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+                </div>
+                <!-- Pattern Memory -->
+                <div id="patternMemoryChallenge" class="hidden w-full">
+                    <div id="patternGrid" class="grid grid-cols-3 gap-4 max-w-xs mx-auto">
+                        <!-- Tiles will be generated here -->
+                    </div>
+                </div>
+                <!-- Reaction Time -->
+                <div id="reactionTimeChallenge" class="hidden w-full h-full relative">
+                    <div id="reactionContainer" class="w-full h-full bg-gray-900/50 rounded-lg flex items-center justify-center">
+                         <p id="reactionPrompt">Wait for the target...</p>
+                         <div id="reactionTarget" class="hidden"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Game Over Screen -->
+        <div id="gameOverScreen" class="screen flex flex-col items-center justify-center text-center p-4">
+            <h1 class="text-7xl font-black mb-4 uppercase">Game Over</h1>
+            <h2 id="winnerTeamDisplay" class="text-5xl font-bold mb-8"></h2>
+            <div class="card p-8 mb-8">
+                <h3 class="text-2xl font-bold mb-4">Final Score</h3>
+                <div class="flex justify-between items-center text-xl font-bold mb-2 w-96">
+                    <span class="text-blue-400">TEAM A</span>
+                    <span class="text-red-400">TEAM B</span>
+                </div>
+                <div class="w-full h-8 bg-gray-900/50 rounded-full relative">
+                    <div id="finalToken" class="w-10 h-10 bg-amber-400 rounded-full absolute top-1/2 -translate-y-1/2 shadow-lg" style="left: 50%; transform: translateX(-50%);"></div>
+                </div>
+            </div>
+            <div class="flex gap-4">
+                 <button id="playAgainBtn" class="btn bg-green-600 hover:bg-green-700 text-white py-3 px-8 rounded-full text-lg hidden">Play Again</button>
+                 <button id="backToHomeBtn" class="btn bg-gray-600 hover:bg-gray-700 text-white py-3 px-8 rounded-full text-lg">Back to Home</button>
+            </div>
+        </div>
+
+    </div>
+
+    <script type="module">
+        // --- Firebase Imports ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, updateDoc, deleteDoc, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- Firebase Config ---
+        // IMPORTANT: Replace with your own Firebase project configuration
+                                                              const firebaseConfig = {
+  apiKey: "AIzaSyA6l3nzQZW_ZZTSDUSlQePBhkneAoZd1LY",
+  authDomain: "tugofwargame-32898.firebaseapp.com",
+  projectId: "tugofwargame-32898",
+  storageBucket: "tugofwargame-32898.firebasestorage.app",
+  messagingSenderId: "451987215871",
+  appId: "1:451987215871:web:ff428fe05ad9a6f62383ca",
+  
+  
+};
+
+        // --- Firebase Initialization ---
+        let db;
+        try {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            console.log("Firebase initialized successfully.");
+        } catch (e) {
+            console.error("Firebase initialization failed. Please provide your Firebase config.", e);
+            alert("Firebase is not configured! Please add your project credentials in the script tag.");
+        }
+
+        // --- Game State & UI Elements ---
+        const screens = {
+            home: document.getElementById('homeScreen'),
+            lobby: document.getElementById('lobbyScreen'),
+            finalTeams: document.getElementById('finalTeamsScreen'),
+            game: document.getElementById('gameScreen'),
+            gameOver: document.getElementById('gameOverScreen'),
+        };
+        const nameModal = document.getElementById('nameModal');
+        let localPlayer = { id: 'player_' + Math.random().toString(36).substr(2, 9), name: '' };
+        let currentRoomId = null;
+        let roomUnsubscribe = null;
+        let currentChallengeEndsAt = null;
+        let localClickCount = 0;
+        
+        // --- Sound Engine ---
+        const sounds = {
+            click: new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.005, decay: 0.1, sustain: 0.3, release: 0.1 } }).toDestination(),
+            join: new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.2 } }).toDestination(),
+            start: new Tone.Synth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.01, decay: 0.5, sustain: 0.2, release: 0.5 } }).toDestination(),
+            winRound: new Tone.PluckSynth().toDestination(),
+            loseRound: new Tone.MembraneSynth().toDestination(),
+            winGame: new Tone.PolySynth(Tone.Synth).toDestination(),
+            pattern: new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.1, sustain: 0.1, release: 0.1 } }).toDestination(),
+        };
+
+        // --- Utility Functions ---
+        function switchScreen(screenName) {
+            Object.values(screens).forEach(s => s.classList.remove('active'));
+            if (screens[screenName]) {
+                screens[screenName].classList.add('active');
+            }
+        }
+
+        // --- Event Listeners ---
+        document.getElementById('submitNameBtn').addEventListener('click', async () => {
+            await Tone.start();
+            console.log("AudioContext started");
+
+            const name = document.getElementById('playerNameInput').value.trim();
+            if (name) {
+                localPlayer.name = name;
+                localStorage.setItem('playerName', name);
+                nameModal.style.display = 'none';
+                switchScreen('home');
+                document.getElementById('createRoomBtn').disabled = false;
+                document.getElementById('joinRoomBtn').disabled = false;
+                sounds.click.triggerAttackRelease("C4", "8n");
+            }
+        });
+        
+        document.getElementById('createRoomBtn').addEventListener('click', createRoom);
+        document.getElementById('joinRoomBtn').addEventListener('click', joinRoom);
+        document.getElementById('startGameBtn').addEventListener('click', startGameSelection);
+        document.getElementById('roomIdDisplay').addEventListener('click', () => {
+            navigator.clipboard.writeText(currentRoomId).then(() => alert('Room Code copied!'));
+        });
+        document.getElementById('backToHomeBtn').addEventListener('click', () => window.location.reload());
+        document.getElementById('playAgainBtn').addEventListener('click', playAgain);
+        document.getElementById('clickBattleBtn').onclick = () => {
+            localClickCount++;
+            document.getElementById('clickCount').textContent = localClickCount;
+            submitScore({ clicks: localClickCount });
+            sounds.click.triggerAttackRelease("C5", "32n");
+        };
+
+
+        // --- Game Logic ---
+        async function createRoom() {
+            sounds.click.triggerAttackRelease("C4", "8n");
+            const roomId = Math.random().toString(36).substring(2, 7).toUpperCase();
+            currentRoomId = roomId;
+            const roomData = {
+                hostId: localPlayer.id,
+                players: { [localPlayer.id]: { name: localPlayer.name, team: null, isLeader: false } },
+                gameState: 'waiting',
+                tokenPosition: 50,
+                createdAt: Date.now()
+            };
+            await setDoc(doc(db, "rooms", roomId), roomData);
+            listenToRoom(roomId);
+        }
+
+        async function joinRoom() {
+            sounds.click.triggerAttackRelease("C4", "8n");
+            const roomId = document.getElementById('joinRoomInput').value.trim().toUpperCase();
+            if (!roomId) return;
+
+            const roomRef = doc(db, "rooms", roomId);
+            const roomSnap = await getDoc(roomRef);
+
+            if (roomSnap.exists()) {
+                const roomData = roomSnap.data();
+                if (Object.keys(roomData.players).length >= 12) {
+                    alert("Room is full!");
+                    return;
+                }
+                currentRoomId = roomId;
+                const newPlayerData = { name: localPlayer.name, team: null, isLeader: false };
+                await updateDoc(roomRef, {
+                    [`players.${localPlayer.id}`]: newPlayerData
+                });
+                listenToRoom(roomId);
+            } else {
+                alert("Room not found!");
+            }
+        }
+
+        function listenToRoom(roomId) {
+            if (roomUnsubscribe) roomUnsubscribe();
+            roomUnsubscribe = onSnapshot(doc(db, "rooms", roomId), (doc) => {
+                if (!doc.exists()) {
+                    alert("The room was closed.");
+                    window.location.reload();
+                    return;
+                }
+                const roomData = doc.data();
+                updateUI(roomData);
+            });
+        }
+        
+        async function startGameSelection() {
+            sounds.start.triggerAttackRelease("C3", "1n");
+            const roomRef = doc(db, "rooms", currentRoomId);
+            const roomSnap = await getDoc(roomRef);
+            if (!roomSnap.exists()) return;
+
+            let roomData = roomSnap.data();
+            const playerIds = Object.keys(roomData.players);
+            if (playerIds.length < 2) {
+                alert("You need at least 2 players to start!");
+                return;
+            }
+            
+            Object.values(roomData.players).forEach(p => {
+                p.isLeader = false;
+                p.team = null;
+            });
+            
+            const shuffledPlayers = playerIds.sort(() => 0.5 - Math.random());
+            const leaderAId = shuffledPlayers[0];
+            const leaderBId = shuffledPlayers[1];
+            
+            roomData.players[leaderAId] = { ...roomData.players[leaderAId], isLeader: true, team: 'A' };
+            roomData.players[leaderBId] = { ...roomData.players[leaderBId], isLeader: true, team: 'B' };
+
+            await updateDoc(roomRef, {
+                players: roomData.players,
+                teamALeader: leaderAId,
+                teamBLeader: leaderBId,
+                gameState: 'drafting',
+                draftEndsAt: Date.now() + 16000,
+                tokenPosition: 50
+            });
+        }
+        
+        async function selectPlayer(selectedPlayerId) {
+            sounds.click.triggerAttackRelease("E4", "8n");
+            const roomRef = doc(db, "rooms", currentRoomId);
+            const roomSnap = await getDoc(roomRef);
+            if (!roomSnap.exists()) return;
+            
+            let roomData = roomSnap.data();
+            const player = roomData.players[localPlayer.id];
+            const selectedPlayer = roomData.players[selectedPlayerId];
+            
+            if (roomData.gameState !== 'drafting' || !player.isLeader || selectedPlayer.team !== null) {
+                return;
+            }
+
+            await updateDoc(roomRef, {
+                [`players.${selectedPlayerId}.team`]: player.team
+            });
+        }
+        
+        async function playAgain() {
+            if (!currentRoomId) return;
+            const roomRef = doc(db, "rooms", currentRoomId);
+            await updateDoc(roomRef, { gameState: 'waiting' });
+        }
+
+        // --- UI Update Logic ---
+        let universalTimerInterval;
+        let hostActionTimeout;
+
+        function updateUI(room) {
+            const isHost = room.hostId === localPlayer.id;
+
+            // Screen switching logic
+            switch (room.gameState) {
+                case 'waiting': switchScreen('lobby'); break;
+                case 'drafting': switchScreen('lobby'); break;
+                case 'teams_set': switchScreen('finalTeams'); break;
+                case 'intermission': switchScreen('game'); break;
+                case 'playing': switchScreen('game'); break;
+                case 'finished': switchScreen('gameOver'); break;
+            }
+
+            // Centralized timer and state handling
+            clearTimeout(hostActionTimeout);
+            clearInterval(universalTimerInterval);
+
+            if (room.gameState === 'drafting') {
+                runVisualTimer(room.draftEndsAt, document.getElementById('timerDisplay'), true);
+                if (isHost) {
+                    const timeUntilEnd = Math.max(0, room.draftEndsAt - Date.now());
+                    hostActionTimeout = setTimeout(finalizeTeamsAndStart, timeUntilEnd);
+                }
+            }
+            if (room.gameState === 'teams_set') {
+                displayFinalTeams(room);
+                runVisualTimer(room.nextChallengeAt, document.getElementById('finalTeamsStatus'), true, "Game starting in ");
+                if (isHost) {
+                    const timeUntilNext = Math.max(0, room.nextChallengeAt - Date.now());
+                    hostActionTimeout = setTimeout(startNewChallenge, timeUntilNext);
+                }
+            }
+            if (room.gameState === 'playing') {
+                updateGameScreen(room);
+                runVisualTimer(room.challenge.endsAt, document.getElementById('gameTimer'));
+            }
+            if (room.gameState === 'intermission') {
+                updateIntermissionScreen(room);
+                if (isHost) {
+                    const timeUntilNext = Math.max(0, room.nextChallengeAt - Date.now());
+                    hostActionTimeout = setTimeout(startNewChallenge, timeUntilNext);
+                }
+            }
+            if (room.gameState === 'finished') {
+                displayGameOver(room);
+            }
+
+            document.getElementById('roomIdDisplay').textContent = currentRoomId;
+            document.getElementById('startGameBtn').classList.toggle('hidden', !(isHost && room.gameState === 'waiting' && Object.keys(room.players).length >= 2));
+            document.getElementById('playAgainBtn').classList.toggle('hidden', !(isHost && room.gameState === 'finished'));
+            
+            renderPlayerLists(room);
+        }
+
+        function renderPlayerLists(room) {
+            const unassignedContainer = document.getElementById('unassignedPlayers');
+            const teamAContainer = document.getElementById('teamA');
+            const teamBContainer = document.getElementById('teamB');
+            unassignedContainer.innerHTML = '';
+            teamAContainer.innerHTML = '';
+            teamBContainer.innerHTML = '';
+
+            const localPlayerIsLeader = room.players[localPlayer.id]?.isLeader;
+            const canSelect = room.gameState === 'drafting' && localPlayerIsLeader;
+
+            Object.entries(room.players).forEach(([id, player]) => {
+                const playerEl = document.createElement('div');
+                playerEl.className = 'p-3 rounded-lg bg-gray-800/50 flex items-center justify-between';
+                playerEl.dataset.id = id;
+                
+                let content = `<span class="font-semibold">${player.name} ${id === localPlayer.id ? '(You)' : ''}</span>`;
+                if (player.isLeader) {
+                    content += `<span class="text-xs font-bold bg-amber-500 text-black px-2 py-1 rounded-full">LEADER</span>`;
+                    playerEl.classList.add('pulse');
+                }
+                playerEl.innerHTML = content;
+
+                if (player.team === 'A') teamAContainer.appendChild(playerEl);
+                else if (player.team === 'B') teamBContainer.appendChild(playerEl);
+                else {
+                    unassignedContainer.appendChild(playerEl);
+                    if (canSelect) {
+                        playerEl.classList.add('cursor-pointer', 'hover:bg-gray-700/50');
+                        playerEl.onclick = () => selectPlayer(id);
+                    }
+                }
+            });
+        }
+        
+        async function finalizeTeamsAndStart() {
+            const roomRef = doc(db, "rooms", currentRoomId);
+            const roomSnap = await getDoc(roomRef);
+            if (!roomSnap.exists() || roomSnap.data().gameState !== 'drafting') return;
+            
+            let roomData = roomSnap.data();
+            const unassigned = Object.entries(roomData.players).filter(([id, p]) => p.team === null && !p.isLeader);
+            unassigned.forEach(([id, player]) => {
+                const teamACount = Object.values(roomData.players).filter(p => p.team === 'A').length;
+                const teamBCount = Object.values(roomData.players).filter(p => p.team === 'B').length;
+                roomData.players[id].team = teamACount <= teamBCount ? 'A' : 'B';
+            });
+            
+            await updateDoc(roomRef, {
+                players: roomData.players,
+                gameState: 'teams_set',
+                nextChallengeAt: Date.now() + 4000
+            });
+        }
+
+        function displayFinalTeams(room) {
+            const finalA = document.getElementById('finalTeamA');
+            const finalB = document.getElementById('finalTeamB');
+            finalA.innerHTML = '';
+            finalB.innerHTML = '';
+            Object.values(room.players).forEach(p => {
+                const el = document.createElement('div');
+                el.textContent = p.name + (p.isLeader ? ' (Leader)' : '');
+                if (p.team === 'A') finalA.appendChild(el);
+                else if (p.team === 'B') finalB.appendChild(el);
+            });
+        }
+        
+        function updateGameScreen(room) {
+            document.getElementById('token').style.left = `${room.tokenPosition}%`;
+            if (room.challenge && (currentChallengeEndsAt !== room.challenge.endsAt)) {
+                currentChallengeEndsAt = room.challenge.endsAt;
+                handleNewChallenge(room);
+            }
+        }
+
+        function updateIntermissionScreen(room) {
+            document.getElementById('miniGameArea').classList.add('hidden');
+            const challengeStatus = document.getElementById('challengeStatus');
+            const winnerText = room.lastWinner ? `Team ${room.lastWinner} won that round!` : "It's a tie!";
+            challengeStatus.querySelector('h1').textContent = "Round Over!";
+            challengeStatus.querySelector('p').textContent = `Next round starting soon...`;
+            document.getElementById('token').style.left = `${room.tokenPosition}%`;
+        }
+        
+        async function startNewChallenge() {
+            const roomSnap = await getDoc(doc(db, "rooms", currentRoomId));
+            if (localPlayer.id !== roomSnap.data().hostId) return;
+
+            const roomRef = doc(db, "rooms", currentRoomId);
+            const challenges = ['click_battle', 'speed_typing', 'pattern_memory', 'reaction_time'];
+            const challengeType = challenges[Math.floor(Math.random() * challenges.length)];
+            let challengeData = {};
+            let duration = 10;
+
+            if (challengeType === 'speed_typing') {
+                const words = ["victory", "challenge", "network", "compete", "teamwork", "button", "smash"];
+                challengeData.word = words[Math.floor(Math.random() * words.length)];
+            } else if (challengeType === 'pattern_memory') {
+                const pattern = [];
+                for(let i=0; i<5; i++) pattern.push(Math.floor(Math.random() * 9));
+                challengeData.pattern = pattern;
+                duration = 15;
+            } else if (challengeType === 'reaction_time') {
+                const delay = Math.random() * 3000 + 2000;
+                challengeData.targetAppearsAt = Date.now() + delay;
+                duration = 10;
+            }
+
+            const challenge = {
+                type: challengeType,
+                data: challengeData,
+                endsAt: Date.now() + (duration * 1000),
+                scores: {}
+            };
+            
+            await updateDoc(roomRef, {
+                challenge: challenge,
+                gameState: 'playing',
+                nextChallengeAt: null,
+                lastWinner: null
+            });
+        }
+        
+        function handleNewChallenge(room) {
+            const challenge = room.challenge;
+            document.getElementById('miniGameArea').classList.remove('hidden');
+            
+            const titles = { click_battle: 'Click Battle!', speed_typing: 'Speed Typing!', pattern_memory: 'Pattern Memory!', reaction_time: 'Reaction Time!' };
+            const descriptions = { click_battle: 'Click as fast as you can!', speed_typing: 'Type the word below!', pattern_memory: 'Repeat the sequence.', reaction_time: 'Click the target!' };
+            
+            document.getElementById('challengeTitle').textContent = titles[challenge.type];
+            document.getElementById('challengeDescription').textContent = descriptions[challenge.type];
+            document.querySelectorAll('#miniGameArea > div').forEach(el => el.classList.add('hidden'));
+
+            switch (challenge.type) {
+                case 'click_battle': setupClickBattle(); break;
+                case 'speed_typing': setupSpeedTyping(challenge); break;
+                case 'pattern_memory': setupPatternMemory(challenge); break;
+                case 'reaction_time': setupReactionTime(challenge); break;
+            }
+            
+            if (room.hostId === localPlayer.id) {
+                const timeRemaining = Math.max(0, challenge.endsAt - Date.now());
+                hostActionTimeout = setTimeout(endChallenge, timeRemaining);
+            }
+        }
+
+        function runVisualTimer(endTime, timerEl, isSecondsOnly = false, prefix = "") {
+            clearInterval(universalTimerInterval);
+            timerEl.classList.remove('hidden');
+            universalTimerInterval = setInterval(() => {
+                const msLeft = Math.max(0, endTime - Date.now());
+                const secondsLeft = Math.ceil(msLeft / 1000);
+                
+                if (isSecondsOnly) {
+                    timerEl.textContent = prefix + secondsLeft;
+                } else {
+                    const displaySeconds = (secondsLeft % 60).toString().padStart(2, '0');
+                    timerEl.textContent = `${Math.floor(secondsLeft / 60)}:${displaySeconds}`;
+                }
+
+                if (msLeft === 0) {
+                    clearInterval(universalTimerInterval);
+                    if (isSecondsOnly) timerEl.classList.add('hidden');
+                    document.querySelectorAll('#miniGameArea input, #miniGameArea button').forEach(el => el.disabled = true);
+                }
+            }, 100);
+        }
+        
+        async function submitScore(scoreData) {
+            const roomRef = doc(db, "rooms", currentRoomId);
+            await updateDoc(roomRef, {
+                [`challenge.scores.${localPlayer.id}`]: scoreData
+            });
+        }
+        
+        async function endChallenge() {
+            const roomRef = doc(db, "rooms", currentRoomId);
+            const roomSnap = await getDoc(roomRef);
+            if (!roomSnap.exists() || roomSnap.data().gameState !== 'playing') return;
+
+            let roomData = roomSnap.data();
+            const challenge = roomData.challenge;
+            let roundWinnerTeam = null;
+            
+            const scores = challenge.scores || {};
+            const teamAScores = [], teamBScores = [];
+
+            Object.entries(scores).forEach(([playerId, score]) => {
+                const playerTeam = roomData.players[playerId]?.team;
+                if (playerTeam === 'A') teamAScores.push({playerId, score});
+                if (playerTeam === 'B') teamBScores.push({playerId, score});
+            });
+
+            if (challenge.type === 'click_battle' || challenge.type === 'pattern_memory') {
+                const getBestScore = (arr) => Math.max(0, ...arr.map(s => s.score.clicks || s.score.level || 0));
+                if (getBestScore(teamAScores) > getBestScore(teamBScores)) roundWinnerTeam = 'A';
+                if (getBestScore(teamBScores) > getBestScore(teamAScores)) roundWinnerTeam = 'B';
+            } else if (challenge.type === 'speed_typing' || challenge.type === 'reaction_time') {
+                const getBestTime = (arr) => Math.min(Infinity, ...arr.filter(s => s.score && s.score.time).map(s => s.score.time));
+                if (getBestTime(teamAScores) < getBestTime(teamBScores)) roundWinnerTeam = 'A';
+                if (getBestTime(teamBScores) < getBestTime(teamAScores)) roundWinnerTeam = 'B';
+            }
+
+            if (roundWinnerTeam) {
+                roomData.tokenPosition += (roundWinnerTeam === 'A' ? -15 : 15);
+                sounds.winRound.triggerAttackRelease("C5", "8n");
+            } else {
+                sounds.loseRound.triggerAttackRelease("C2", "8n");
+            }
+            
+            roomData.tokenPosition = Math.max(0, Math.min(100, roomData.tokenPosition));
+            
+            let gameWinner = null;
+            if (roomData.tokenPosition <= 0) gameWinner = 'A';
+            if (roomData.tokenPosition >= 100) gameWinner = 'B';
+
+            if (gameWinner) {
+                await updateDoc(roomRef, { tokenPosition: roomData.tokenPosition, gameState: 'finished' });
+                sounds.winGame.triggerAttackRelease(["C4", "E4", "G4"], "1n");
+            } else {
+                await updateDoc(roomRef, {
+                    tokenPosition: roomData.tokenPosition,
+                    gameState: 'intermission',
+                    challenge: null,
+                    lastWinner: roundWinnerTeam,
+                    nextChallengeAt: Date.now() + 4000
+                });
+            }
+        }
+        
+        function displayGameOver(room) {
+            const winner = room.tokenPosition <= 0 ? 'A' : 'B';
+            document.getElementById('winnerTeamDisplay').textContent = `Team ${winner} Wins!`;
+            document.getElementById('finalToken').style.left = `${room.tokenPosition}%`;
+        }
+
+        // --- Challenge Setup Functions ---
+        let reactionTimeout;
+        function setupClickBattle() {
+            const challengeEl = document.getElementById('clickBattleChallenge');
+            challengeEl.classList.remove('hidden');
+            const btn = document.getElementById('clickBattleBtn');
+            const countSpan = document.getElementById('clickCount');
+            
+            localClickCount = 0;
+            countSpan.textContent = localClickCount;
+            btn.disabled = false;
+        }
+        
+        function setupSpeedTyping(challenge) {
+            const challengeEl = document.getElementById('speedTypingChallenge');
+            challengeEl.classList.remove('hidden');
+            const wordEl = document.getElementById('wordToType');
+            const inputEl = document.getElementById('typingInput');
+            wordEl.textContent = challenge.data.word;
+            inputEl.value = '';
+            inputEl.disabled = false;
+            inputEl.focus();
+            
+            const startTime = Date.now();
+            inputEl.oninput = () => {
+                if (inputEl.value.toLowerCase() === challenge.data.word.toLowerCase()) {
+                    const timeTaken = Date.now() - startTime;
+                    inputEl.disabled = true;
+                    submitScore({ time: timeTaken });
+                    sounds.click.triggerAttackRelease("G5", "8n");
+                }
+            };
+        }
+
+        function setupPatternMemory(challenge) {
+            const challengeEl = document.getElementById('patternMemoryChallenge');
+            challengeEl.classList.remove('hidden');
+            const grid = document.getElementById('patternGrid');
+            grid.innerHTML = '';
+            for (let i = 0; i < 9; i++) {
+                const tile = document.createElement('div');
+                tile.className = 'pattern-tile w-20 h-20 bg-gray-700 rounded-lg cursor-pointer';
+                tile.dataset.index = i;
+                grid.appendChild(tile);
+            }
+            
+            let playerPattern = [];
+            let currentLevel = 0;
+            const pattern = challenge.data.pattern;
+
+            setTimeout(() => showPattern(), 1000);
+
+            function showPattern() {
+                grid.style.pointerEvents = 'none';
+                pattern.slice(0, currentLevel + 1).forEach((val, index) => {
+                    setTimeout(() => {
+                        const tile = grid.children[val];
+                        tile.classList.add('lit');
+                        sounds.pattern.triggerAttackRelease(261.63 + val * 30, "16n");
+                        setTimeout(() => tile.classList.remove('lit'), 300);
+                    }, index * 400);
+                });
+                setTimeout(() => grid.style.pointerEvents = 'auto', (currentLevel + 1) * 400);
+            }
+            
+            grid.onclick = (e) => {
+                if (!e.target.classList.contains('pattern-tile')) return;
+                const index = parseInt(e.target.dataset.index);
+                playerPattern.push(index);
+                e.target.classList.add('lit');
+                sounds.pattern.triggerAttackRelease(261.63 + index * 30, "16n");
+                setTimeout(() => e.target.classList.remove('lit'), 200);
+
+                if (playerPattern[playerPattern.length - 1] !== pattern[playerPattern.length - 1]) {
+                    grid.style.pointerEvents = 'none';
+                    sounds.loseRound.triggerAttackRelease("A2", "8n");
+                    return;
+                }
+
+                if (playerPattern.length === currentLevel + 1) {
+                    currentLevel++;
+                    playerPattern = [];
+                    submitScore({ level: currentLevel });
+                    if (currentLevel < pattern.length) {
+                        setTimeout(() => showPattern(), 1000);
+                    } else {
+                        grid.style.pointerEvents = 'none';
+                    }
+                }
+            };
+        }
+        
+        function setupReactionTime(challenge) {
+            clearTimeout(reactionTimeout);
+            const challengeEl = document.getElementById('reactionTimeChallenge');
+            challengeEl.classList.remove('hidden');
+            const prompt = document.getElementById('reactionPrompt');
+            const target = document.getElementById('reactionTarget');
+            
+            prompt.textContent = 'Wait for the target...';
+            target.classList.add('hidden');
+            target.onclick = null;
+            
+            let startTime;
+            const clientSideDelay = Math.max(0, challenge.data.targetAppearsAt - Date.now());
+
+            reactionTimeout = setTimeout(() => {
+                prompt.textContent = 'Click!';
+                target.style.top = `${Math.random() * 80}%`;
+                target.style.left = `${Math.random() * 80}%`;
+                target.classList.remove('hidden');
+                startTime = Date.now();
+                target.onclick = () => {
+                    const timeTaken = Date.now() - startTime;
+                    target.classList.add('hidden');
+                    prompt.textContent = `Your time: ${timeTaken}ms`;
+                    submitScore({ time: timeTaken });
+                    sounds.click.triggerAttackRelease("G5", "8n");
+                    target.onclick = null;
+                };
+            }, clientSideDelay);
+        }
+
+        // --- Initial Load ---
+        function init() {
+            const savedName = localStorage.getItem('playerName');
+            if (savedName) {
+                document.getElementById('playerNameInput').value = savedName;
+            }
+        }
+        
+        init();
+        window.addEventListener('beforeunload', async () => {
+            if (currentRoomId && localPlayer.id) {
+                const roomRef = doc(db, "rooms", currentRoomId);
+                const roomSnap = await getDoc(roomRef);
+                if (roomSnap.exists()) {
+                    let roomData = roomSnap.data();
+                    delete roomData.players[localPlayer.id];
+                    if (Object.keys(roomData.players).length === 0) {
+                        await deleteDoc(roomRef);
+                    } else {
+                        if (roomData.hostId === localPlayer.id) {
+                            roomData.hostId = Object.keys(roomData.players)[0];
+                        }
+                        await setDoc(roomRef, roomData);
+                    }
+                }
+            }
+        });
+
+    </script>
+</body>
+</html>
